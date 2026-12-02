@@ -1,6 +1,6 @@
 /* 義工成員：讀取「發布為 CSV」的試算表，分成「成員名單」與「生日月曆」。
  * 用法：<div data-members data-csv="CSV網址"> 裡放 .m-groups 和 .m-birthdays 兩個容器。
- * CSV 需要的欄位標題：綽號、部門、服事狀態、生日（欄位順序不拘，多的欄位會被忽略）。
+ * CSV 需要的欄位標題：姓名、部門、服事狀態、生日（欄位順序不拘，多的欄位會被忽略）。
  */
 (() => {
   const box = document.querySelector('[data-members]');
@@ -40,9 +40,9 @@
     const head = rows[0].map(h => h.trim());
     const col = n => head.indexOf(n);
     const get = (r, n) => (col(n) < 0 ? '' : (r[col(n)] || '').trim());
-    const people = new Map();                                   // 同一綽號重複填寫時，以最後一筆為準
+    const people = new Map();                                   // 同一姓名重複填寫時，以最後一筆為準
     rows.slice(1).forEach(r => {
-      const name = get(r, '綽號'); if (!name) return;
+      const name = get(r, '姓名'); if (!name) return;
       if (SKIP.includes(get(r, '服事狀態'))) return;
       const o = people.get(name) || { name, b: null };
       o.dept = get(r, '部門'); o.status = get(r, '服事狀態');
