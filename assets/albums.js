@@ -61,9 +61,11 @@
     const val = String(rawCover || '').trim();
     if (!val) return DEFAULT_COVER;
     if (isDirectImg(val)) return val;
-    if (coverMap && coverMap[val]) return coverMap[val];
-    return DEFAULT_COVER;
-  }
+    if (coverMap) {
+      if (coverMap[val]) return coverMap[val];
+      const numKey = /^\d+$/.test(val) ? String(Number(val)) : '';
+      if (numKey && coverMap[numKey]) return coverMap[numKey];}
+    return DEFAULT_COVER;}
 
   function parseCsvRows(text) {
     const rows = [];
