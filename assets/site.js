@@ -85,8 +85,10 @@
       ).join('');
       return;
     }
-    el.className = 'cards';                       // 其他地方：卡片樣式
-    el.innerHTML = list.map(n => `<a class="card" href="${href(n.p)}"><b>${n.t}</b></a>`).join('');
+      /* 網站導覽卡片容器 */
+      .cards {display: grid;grid-template-columns: repeat(4, minmax(0, 1fr)); /* 固定 4 欄等寬，避免被內容撐開 */gap: 12px; /* 卡片之間的間距，可依需求調整 */}
+      /* 單張卡片大小與內距 */
+      .cards .card {display: flex;align-items: center;justify-content: center;min-width: 0;padding: 12px 14px; /* 縮小內距讓卡片更緊湊 */font-size: 0.95rem;text-align: center;}
   });
 
   // In-page TOC
