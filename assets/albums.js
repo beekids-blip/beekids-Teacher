@@ -1,6 +1,7 @@
 /* 活動紀錄：讀取相簿清單（支援 [data-albums] 的 data-csv 或預設 CSV，並保留 #albums 備援），
  * 依年份分組（新的在前），畫成卡片，按鈕連到 Google 相簿。可依 Hashtag 分類篩選。
- * 封面圖支援從 Google Apps Script 依「封面圖編號」對應雲端資料夾 EDM 圖片，亦相容直接填寫圖片網址。
+ * 封面圖支援從 Google Apps Script 依「封面圖編號」對應雲端資料夾 EDM 圖片，亦相容直接填寫圖片網址；
+ * 若沒有編號或找不到對應圖片，則顯示 assets/img/BeeKids_白底.jpg。
  */
 (async () => {
   const DEFAULT_CSV = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR3P6p5UnGEkOSwMfRDNtmxhiTmpQigTBUe-CEWVKWLJNXDntJLeEE2XA3xpdi-iX_tMZsrdCT0RtAM/pub?gid=2082854569&single=true&output=csv';
@@ -9,9 +10,14 @@
   const COVER_TTL = 10 * 60 * 1000;
 
   const DEFAULT_COVER = (() => {
-    const scriptEl = document.currentScript || document.querySelector('script[src*="assets/albums.js"]');
+    const scriptEl = document.currentScript || document.querySelector('script[src*="albums.js"]');
     if (scriptEl && scriptEl.src) {
-      return new URL('img/BeeKids_白底.jpg', scriptEl.src).href;
+      const urlObj = new URL(scriptEl.src);
+      // 若 script 位於 /assets/albums.js，往上一層到專案根目錄再接 assets/img/BeeKids_白底.jpg
+      if (/\/assets\/[^/]+$/i.test(urlObj.pathname)) {
+        return new URL('../assets/img/BeeKids_白底.jpg', urlObj.href).href;
+      }
+      return new URL('assets/img/BeeKids_白底.jpg', urlObj.href).href;
     }
     return 'assets/img/BeeKids_白底.jpg';
   })();
@@ -53,10 +59,10 @@
 
   function resolveCover(rawCover, coverMap) {
     const val = String(rawCover || '').trim();
-    if (!val) return '';
+    if (!val) return DEFAULT_COVER;
     if (isDirectImg(val)) return val;
     if (coverMap && coverMap[val]) return coverMap[val];
-    return '';
+    return DEFAULT_COVER;
   }
 
   function parseCsvRows(text) {
@@ -120,7 +126,6 @@
       const noteStr = String(r[iNote] || '').trim();
       const tagsStr = String(r[iTags] || '').trim();
 
-      // 保持固定 6 欄順序：日期 | 活動名稱 | 相簿網址 | 封面圖 | 簡介 | 標籤
       if (!dateStr && !titleStr) return '';
       return [dateStr, titleStr, linkStr, coverResolved, noteStr, tagsStr].join(' | ');
     }).filter(Boolean);
@@ -144,7 +149,7 @@
       ? src.textContent.split('\n').map(l => {
           const f = l.split('|').map(x => x.trim());
           if (!f.length || f[0].startsWith('#')) return '';
-          if (f[3]) f[3] = resolveCover(f[3], coverMap) || f[3];
+          f[3] = resolveCover(f[3], coverMap);
           return f.join(' | ');
         }).filter(Boolean)
       : [];
@@ -163,8 +168,8 @@
     const tags = rest.filter(x => x[0] === '#').flatMap(x => x.split(/[\s,，、]+/)).map(t => t.replace(/^#+/, '')).filter(Boolean);
     const plain = rest.filter(x => x[0] !== '#');
     const seen = new Set(), uniq = tags.filter(t => !seen.has(key(t)) && seen.add(key(t)));
-    const coverVal = plain[0] || '';
-    const validCover = isDirectImg(coverVal) || /^https?:\/\//i.test(coverVal) ? coverVal : '';
+    const coverVal = plain[0] || DEFAULT_COVER;
+    const validCover = isDirectImg(coverVal) || /^https?:\/\//i.test(coverVal) ? coverVal : DEFAULT_COVER;
     return { d, y, date, title: f[1], link: url(f[2]), cover: validCover, note: plain[1] || '', tags: uniq };
   }).filter(Boolean).sort((a, b) => b.d - a.d);
 
