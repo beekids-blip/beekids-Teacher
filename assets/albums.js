@@ -1,22 +1,20 @@
 /* 活動紀錄：讀取相簿清單（支援 [data-albums] 的 data-csv 或預設 CSV，並保留 #albums 備援），
  * 依年份分組（新的在前），畫成卡片，按鈕連到 Google 相簿。可依 Hashtag 分類篩選。
- * 清單寫在 <script type="text/plain" id="albums"> 裡，一個相簿一行，欄位用 | 隔開：
- *   日期 | 活動名稱 | Google 相簿網址 | 封面圖路徑（選填） | 簡介（選填） | #標籤 #標籤（選填）
- * 以 # 開頭的欄位一律當作標籤，可以放在第 4 欄之後的任何位置，所以沒有封面和簡介時可以直接寫：
- *   2026/12/20 | 聖誕節 Bee Day | 相簿網址 | #BeeDay #聖誕節
- * 標籤之間用空白、逗號或頓號隔開；標籤本身不能有空白。日期可寫 2026/12/20，連續幾天寫 2027/02/01-03。
- * 星期幾會自動算出來。以 # 開頭的「整行」會被忽略（所以標籤一定要放在 | 後面）。
+ * 封面圖支援從 Google Apps Script 依「封面圖編號」對應雲端資料夾 EDM 圖片，亦相容直接填寫圖片網址。
  */
 (async () => {
   const DEFAULT_CSV = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR3P6p5UnGEkOSwMfRDNtmxhiTmpQigTBUe-CEWVKWLJNXDntJLeEE2XA3xpdi-iX_tMZsrdCT0RtAM/pub?gid=2082854569&single=true&output=csv';
-  // 若目前在子資料夾（如 /projects/），自動補上 ../；在根目錄或 /assets/ 同層則直接用 assets/img/...
- const DEFAULT_COVER = (() => {
-  const scriptEl = document.currentScript || document.querySelector('script[src*="assets/albums.js"]');
-  if (scriptEl && scriptEl.src) {
-    return new URL('img/BeeKids_白底.jpg', scriptEl.src).href;
-  }
-  return 'assets/img/BeeKids_白底.jpg';
-})();
+  const EDM_MAP_URL = 'https://script.google.com/macros/s/AKfycbzoyroo40vfAyTMhaNPPHpUT1Lq_EVXpTMv8N7crTx6IgBtc7XKgZ6dqNpSzdeDtTwM/exec';
+  const COVER_CACHE_KEY = 'beekids_edm_cover_map_v1';
+  const COVER_TTL = 10 * 60 * 1000;
+
+  const DEFAULT_COVER = (() => {
+    const scriptEl = document.currentScript || document.querySelector('script[src*="assets/albums.js"]');
+    if (scriptEl && scriptEl.src) {
+      return new URL('img/BeeKids_白底.jpg', scriptEl.src).href;
+    }
+    return 'assets/img/BeeKids_白底.jpg';
+  })();
 
   const box = document.querySelector('[data-albums]');
   const src = document.getElementById('albums');
@@ -25,9 +23,41 @@
   const WD = '日一二三四五六';
   const pad = n => String(n).padStart(2, '0');
   const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const url = s => /^https?:\/\//i.test(s || '') ? s : '';           // 相簿網址只接受真的網址
-  const img = s => /^(https?:\/\/|\.{0,2}\/|[\w-])/.test(s || '') && /\.(jpe?g|png|webp|gif|avif)(\?.*)?$/i.test(s) ? s : '';
+  const url = s => /^https?:\/\//i.test(s || '') ? s : '';
+  const isDirectImg = s => /^(https?:\/\/|\.{0,2}\/|[\w-])/.test(s || '') && /\.(jpe?g|png|webp|gif|avif)(\?.*)?$/i.test(s);
   const key = t => String(t || '').toLowerCase();
+
+  async function loadCoverMap() {
+    if (!EDM_MAP_URL) return {};
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(COVER_CACHE_KEY) || 'null');
+      if (cached && Date.now() - cached.t < COVER_TTL && cached.map) {
+        return cached.map;
+      }
+    } catch (e) {}
+
+    try {
+      const res = await fetch(EDM_MAP_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const map = data && typeof data === 'object' ? data : {};
+      try {
+        sessionStorage.setItem(COVER_CACHE_KEY, JSON.stringify({ t: Date.now(), map }));
+      } catch (e) {}
+      return map;
+    } catch (err) {
+      console.warn('EDM 封面圖對照表讀取失敗，改用預設封面：', err);
+      return {};
+    }
+  }
+
+  function resolveCover(rawCover, coverMap) {
+    const val = String(rawCover || '').trim();
+    if (!val) return '';
+    if (isDirectImg(val)) return val;
+    if (coverMap && coverMap[val]) return coverMap[val];
+    return '';
+  }
 
   function parseCsvRows(text) {
     const rows = [];
@@ -63,8 +93,7 @@
     return rows.filter(r => r.some(cell => String(cell || '').trim() !== ''));
   }
 
-  // 將 CSV 轉成與原本「日期 | 活動名稱 | 相簿網址 | 封面圖 | 簡介 | #標籤」相容的陣列格式
-  function csvToLines(csvText) {
+  function csvToLines(csvText, coverMap) {
     const rows = parseCsvRows(csvText);
     if (!rows.length) return [];
     const headers = rows[0].map(h => String(h || '').trim());
@@ -84,17 +113,20 @@
 
     const dataRows = hasHeader ? rows.slice(1) : rows;
     return dataRows.map(r => {
-      const cells = [
-        String(r[iDate] || '').trim(),
-        String(r[iTitle] || '').trim(),
-        String(r[iLink] || '').trim(),
-        String(r[iCover] || '').trim(),
-        String(r[iNote] || '').trim(),
-        String(r[iTags] || '').trim(),
-      ];
-      return cells.filter(Boolean).join(' | ');
+      const dateStr = String(r[iDate] || '').trim();
+      const titleStr = String(r[iTitle] || '').trim();
+      const linkStr = String(r[iLink] || '').trim();
+      const coverResolved = resolveCover(r[iCover], coverMap);
+      const noteStr = String(r[iNote] || '').trim();
+      const tagsStr = String(r[iTags] || '').trim();
+
+      // 保持固定 6 欄順序：日期 | 活動名稱 | 相簿網址 | 封面圖 | 簡介 | 標籤
+      if (!dateStr && !titleStr) return '';
+      return [dateStr, titleStr, linkStr, coverResolved, noteStr, tagsStr].join(' | ');
     }).filter(Boolean);
   }
+
+  const coverMap = await loadCoverMap();
 
   async function loadSourceLines() {
     const csvUrl = (box.getAttribute('data-csv') || '').trim() || DEFAULT_CSV;
@@ -102,13 +134,20 @@
       try {
         const res = await fetch(csvUrl, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        const lines = csvToLines(await res.text());
+        const lines = csvToLines(await res.text(), coverMap);
         if (lines.length) return lines;
       } catch (err) {
         console.warn('活動紀錄 CSV 讀取失敗，改用頁面 #albums 清單：', err);
       }
     }
-    return src ? src.textContent.split('\n').map(l => l.trim()).filter(l => l && l[0] !== '#') : [];
+    return src
+      ? src.textContent.split('\n').map(l => {
+          const f = l.split('|').map(x => x.trim());
+          if (!f.length || f[0].startsWith('#')) return '';
+          if (f[3]) f[3] = resolveCover(f[3], coverMap) || f[3];
+          return f.join(' | ');
+        }).filter(Boolean)
+      : [];
   }
 
   const lines = await loadSourceLines();
@@ -122,12 +161,13 @@
     const date = `${y}/${pad(mo)}/${pad(d1)}` + ((em !== mo || d2 !== d1) ? `–${em !== mo ? pad(em) + '/' : ''}${pad(d2)}` : `（${WD[d.getDay()]}）`);
     const rest = f.slice(3);
     const tags = rest.filter(x => x[0] === '#').flatMap(x => x.split(/[\s,，、]+/)).map(t => t.replace(/^#+/, '')).filter(Boolean);
-    const plain = rest.filter(x => x[0] !== '#');                       // 其餘欄位維持原本順序：封面、簡介
+    const plain = rest.filter(x => x[0] !== '#');
     const seen = new Set(), uniq = tags.filter(t => !seen.has(key(t)) && seen.add(key(t)));
-    return { d, y, date, title: f[1], link: url(f[2]), cover: img(plain[0]), note: plain[1] || '', tags: uniq };
+    const coverVal = plain[0] || '';
+    const validCover = isDirectImg(coverVal) || /^https?:\/\//i.test(coverVal) ? coverVal : '';
+    return { d, y, date, title: f[1], link: url(f[2]), cover: validCover, note: plain[1] || '', tags: uniq };
   }).filter(Boolean).sort((a, b) => b.d - a.d);
 
-  // 標籤統計：次數多的排前面，次數一樣就依出現順序
   const stat = new Map();
   al.forEach(a => a.tags.forEach(t => { const s = stat.get(key(t)) || { label: t, n: 0 }; s.n++; stat.set(key(t), s); }));
   const tagList = [...stat.entries()].sort((a, b) => b[1].n - a[1].n);
@@ -136,7 +176,7 @@
     const thumb = a.cover || DEFAULT_COVER;
     return `<article class="al-card" data-tags="${esc(a.tags.map(key).join('|'))}">
     ${a.link ? `<a class="al-cover" href="${esc(a.link)}" target="_blank" rel="noopener" aria-label="開啟「${esc(a.title)}」相簿">` : '<div class="al-cover">'}
-      <img src="${esc(thumb)}" alt="${esc(a.title)}" loading="lazy">
+      <img src="${esc(thumb)}" alt="${esc(a.title)}" loading="lazy" onerror="this.onerror=null;this.src='${esc(DEFAULT_COVER)}';">
     ${a.link ? '</a>' : '</div>'}
     <div class="al-body">
       <p class="al-date">${esc(a.date)}</p>
@@ -157,7 +197,6 @@
     ? bar + years.map(y => `<section class="al-year"><h2>${y} 年</h2><div class="al-grid">${al.filter(a => a.y === y).map(card).join('')}</div></section>`).join('')
     : '<p class="callout">目前還沒有活動紀錄。</p>';
 
-  // 篩選：點上方按鈕或卡片上的標籤；再點一次同一個標籤，回到全部
   let cur = '';
   const apply = k => {
     cur = k;
@@ -173,6 +212,6 @@
     apply(k === cur ? '' : k);
     if (b.classList.contains('al-tag')) box.querySelector('.al-filter')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });
-  const h = decodeURIComponent(location.hash.slice(1)).toLowerCase();    // 網址帶 #標籤，就直接篩選好（例如 records.html#BeeDay）
+  const h = decodeURIComponent(location.hash.slice(1)).toLowerCase();
   if (h && stat.has(h)) apply(h);
 })();
