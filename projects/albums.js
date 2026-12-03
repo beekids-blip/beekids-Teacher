@@ -7,12 +7,7 @@
   const CACHE_KEY = 'beekids_edm_cover_map_v1';
   const CACHE_TTL = 10 * 60 * 1000;
 
-  const DEFAULT_COVER = (() => {../assets/img/BeeKids_白底.jpg
-    const s = document.currentScript || document.querySelector('script[src*="albums.js"]');
-    if (!s?.src) return '../assets/img/BeeKids_白底.jpg';
-    const u = new URL(s.src);
-    return new URL(/\/assets\/[^/]+$/i.test(u.pathname) ? '../assets/img/BeeKids_白底.jpg' : '../assets/img/BeeKids_白底.jpg', u.href).href;
-  })();
+  const DEFAULT_COVER = new URL('../assets/img/BeeKids_白底.jpg', location.href).href;
 
   const box = document.querySelector('[data-albums]');
   if (!box) return;
