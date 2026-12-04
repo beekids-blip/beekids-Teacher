@@ -10,6 +10,10 @@
   if (!box) return;
 
   const Y = +box.dataset.year || new Date().getFullYear();
+  document.querySelectorAll('[data-cal-year]').forEach(el => {
+  el.textContent = Y;
+  });
+  
   const WD = '日一二三四五六';
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const kind = t => /月會/.test(t) ? 'meeting' : /bee\s*day/i.test(t) ? 'bee' : /營會|出遊/.test(t) ? 'camp' : 'other';
