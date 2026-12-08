@@ -140,6 +140,7 @@ let oldNames = [], newNames = [];   // 舊朋友(掃描簽到) / 新朋友(新�
 let state = {winners:[], excluded:[], friends:""};
 let fontScale = 70;          // 轉盤字體比例(%)，可用左側滑桿調整
 let angle = 0, spinning = false, pendingRebuild = false, current = null, modalTimer = null;
+ 
 /* ---------- 錯誤顯示 ---------- */
 function showError(msg){ const e=$("err"); e.style.display="block"; e.textContent="⚠ "+msg; }
 function clearError(){ $("err").style.display="none"; }
@@ -280,6 +281,13 @@ function draw(p){
 
 /* ---------- 抽獎 ---------- */
 function rand(n){ const a=new Uint32Array(1); crypto.getRandomValues(a); return a[0]/4294967296*n; }
+function closeWinnerModal(){
+  clearTimeout(modalTimer);
+  modalTimer=null;
+  $("modal").style.display="none";
+  current=null;
+  rebuild();
+}
 function spin(){
   if(spinning) return;
   const p=pool(); if(!p.length) return;
@@ -288,7 +296,7 @@ function spin(){
   const TWO=Math.PI*2;
   let target=-Math.PI/2-(i+.5)*seg+jitter;           // 讓第 i 格中心對準上方指針
   let delta=((target-angle)%TWO+TWO)%TWO + TWO*(3+Math.floor(rand(2)));
-  const start=angle, dur=3200, t0=performance.now(); // ← 轉盤時間改為 3.2 秒（可自行調成 2500～4000）
+  const start=angle, dur=3200, t0=performance.now(); // 轉盤時間（毫秒），可自行微調
   spinning=true; $("spin").disabled=true;
   (function step(t){
     const k=Math.min(1,(t-t0)/dur), e=1-Math.pow(1-k,4);
@@ -299,18 +307,13 @@ function spin(){
       state.winners.push(current); saveState();
       $("mName").textContent=current; $("modal").style.display="grid";
       clearTimeout(modalTimer);
-      modalTimer=setTimeout(()=>{
-        $("modal").style.display="none"; current=null; rebuild();
-      }, 3000); // ← 中獎彈窗顯示 3 秒後自動消失（可自行調成 2000～5000）
+      modalTimer=setTimeout(closeWinnerModal, 3000); // 沒點擊時，3 秒後自動關閉
     }
   })(t0);
 }
-$("mOk").onclick=()=>{
-  clearTimeout(modalTimer);
-  $("modal").style.display="none"; current=null; rebuild();
-};
-
-
+$("mOk").onclick = closeWinnerModal;
+$("modal").onclick = closeWinnerModal;
+ 
 /* ---------- 事件 ---------- */
 $("fsize").value=fontScale;
 try{ const v=parseInt(localStorage.getItem("beekids-draw:fontscale"),10); if(v>=40&&v<=120) fontScale=v; }catch(e){}
