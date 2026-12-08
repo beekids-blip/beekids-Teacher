@@ -114,7 +114,6 @@ canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 24px rgba(
     <div class="name" id="mName"></div>
     <div class="row" style="justify-content:center">
       <button id="mOk">太棒了！</button>
-      <button id="mAbsent" class="sub">此人不在場，重抽</button>
     </div>
   </div>
 </div>
@@ -139,8 +138,7 @@ logo.src = "logo.png";
 let oldNames = [], newNames = [];   // 舊朋友(掃描簽到) / 新朋友(新朋友紀錄)
 let state = {winners:[], excluded:[], friends:""};
 let fontScale = 70;          // 轉盤字體比例(%)，可用左側滑桿調整
-let angle = 0, spinning = false, pendingRebuild = false, current = null;
-
+let angle = 0, spinning = false, pendingRebuild = false, current = null, modalTimer = null;
 /* ---------- 錯誤顯示 ---------- */
 function showError(msg){ const e=$("err"); e.style.display="block"; e.textContent="⚠ "+msg; }
 function clearError(){ $("err").style.display="none"; }
@@ -288,8 +286,8 @@ function spin(){
   const jitter=(rand(1)-.5)*seg*0.7;
   const TWO=Math.PI*2;
   let target=-Math.PI/2-(i+.5)*seg+jitter;           // 讓第 i 格中心對準上方指針
-  let delta=((target-angle)%TWO+TWO)%TWO + TWO*(6+Math.floor(rand(3)));
-  const start=angle, dur=6500, t0=performance.now();
+  let delta=((target-angle)%TWO+TWO)%TWO + TWO*(3+Math.floor(rand(2)));
+  const start=angle, dur=3200, t0=performance.now(); // ← 轉盤時間改為 3.2 秒（可自行調成 2500～4000）
   spinning=true; $("spin").disabled=true;
   (function step(t){
     const k=Math.min(1,(t-t0)/dur), e=1-Math.pow(1-k,4);
@@ -299,15 +297,18 @@ function spin(){
       spinning=false; current=p[i];
       state.winners.push(current); saveState();
       $("mName").textContent=current; $("modal").style.display="grid";
+      clearTimeout(modalTimer);
+      modalTimer=setTimeout(()=>{
+        $("modal").style.display="none"; current=null; rebuild();
+      }, 3000); // ← 中獎彈窗顯示 3 秒後自動消失（可自行調成 2000～5000）
     }
   })(t0);
 }
-$("mOk").onclick=()=>{ $("modal").style.display="none"; current=null; rebuild(); };
-$("mAbsent").onclick=()=>{
-  state.winners=state.winners.filter(n=>n!==current);
-  if(!state.excluded.includes(current)) state.excluded.push(current);
-  saveState(); $("modal").style.display="none"; current=null; rebuild();
+$("mOk").onclick=()=>{
+  clearTimeout(modalTimer);
+  $("modal").style.display="none"; current=null; rebuild();
 };
+
 
 /* ---------- 事件 ---------- */
 $("fsize").value=fontScale;
