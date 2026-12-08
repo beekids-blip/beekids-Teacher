@@ -62,6 +62,8 @@ canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 24px rgba(
 .win-head h2{margin:0}
 .win-head .stat{margin:0;font-size:13px;white-space:nowrap}
 .win-head .stat b{font-size:16px}
+.action-row{display:flex;gap:8px;margin-top:12px}
+.action-row button{flex:1;padding:9px 10px;white-space:nowrap}
  
  @media(max-width:1000px){main,main.nosettings{grid-template-columns:1fr}main.nosettings #settings{display:none}}
 </style>
@@ -75,27 +77,25 @@ canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 24px rgba(
 
 <main id="layout">
   <section class="panel" id="settings">
-    <h2>名單設定</h2>
-    <label for="date">抽獎日期（預設為最靠近的週日）</label>
-    <input type="date" id="date">
-    <label for="friends">手動補登：</label>
-    <textarea id="friends" placeholder="例如：王小明&#10;李小華"></textarea>
-    <label for="fsize">轉盤字體大小：<span id="fv"></span>%</label>
-    <input type="range" id="fsize" min="40" max="120" step="5" style="width:100%">
-    <div class="row">
-      <button id="reload" class="sub">更新名單</button>
-    </div>
-    <div class="stat">
-      舊朋友（掃描簽到）：<b id="cAtt">0</b> 人<br>
-      新朋友（新朋友紀錄）：<b id="cNew">0</b> 人<br>
-      手動補登：<b id="cMan">0</b> 人<br>
-      轉盤中：<b id="cPool">0</b> 人<br>
-      <span id="updated" style="opacity:.7;font-size:12px"></span>
-    </div>
-    <div class="row">
-      <button id="reset" class="sub">刷新轉盤</button>
-    </div>
-  </section>
+  <h2>名單設定</h2>
+  <label for="date">抽獎日期（預設為最靠近的週日）</label>
+  <input type="date" id="date">
+  <label for="friends">手動補登：</label>
+  <textarea id="friends" placeholder="例如：王小明&#10;李小華"></textarea>
+  <label for="fsize">轉盤字體大小：<span id="fv"></span>%</label>
+  <input type="range" id="fsize" min="40" max="120" step="5" style="width:100%">
+  <div class="stat">
+    舊朋友（掃描簽到）：<b id="cAtt">0</b> 人<br>
+    新朋友（新朋友紀錄）：<b id="cNew">0</b> 人<br>
+    手動補登：<b id="cMan">0</b> 人<br>
+    轉盤中：<b id="cPool">0</b> 人<br>
+    <span id="updated" style="opacity:.7;font-size:12px"></span>
+  </div>
+  <div class="row action-row">
+    <button id="reload" class="sub">更新名單</button>
+    <button id="reset" class="sub">刷新轉盤</button>
+  </div>
+</section>
 
   <section id="stage">
     <div class="wheelbox">
