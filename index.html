@@ -16,7 +16,8 @@ header h1{margin:0;font-size:clamp(22px,3.2vw,38px);color:var(--gold);letter-spa
 header p{margin:4px 0 0;opacity:.85;letter-spacing:.2em;font-size:14px}
 #err{display:none;margin:8px auto;max-width:900px;background:#7a1010;border:2px solid #ff8a8a;border-radius:10px;padding:10px 14px;font-weight:700}
 main{display:grid;grid-template-columns:300px 1fr 320px;gap:16px;padding:12px 18px 24px;align-items:start}
-main.nosettings{grid-template-columns:0 1fr 340px}
+main.nosettings{grid-template-columns:1fr 340px}
+main.nosettings .wheelbox{width:min(100%,86vh,860px)}
 main.nosettings #settings{display:none}
 .panel{background:rgba(11,26,69,.78);border:2px solid rgba(246,199,68,.55);border-radius:16px;padding:14px;backdrop-filter:blur(4px)}
 .panel h2{margin:0 0 10px;font-size:18px;color:var(--gold);letter-spacing:.1em}
@@ -38,6 +39,9 @@ canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 24px rgba(
 #spin{margin-top:16px;font-size:clamp(20px,2.4vw,30px);padding:12px 44px;border-radius:999px;letter-spacing:.3em;
  background:linear-gradient(#ff6a5c,#c91f1f);color:#fff;box-shadow:0 6px 0 #7d1010,0 10px 20px rgba(0,0,0,.5)}
 #spin:active{transform:translateY(3px);box-shadow:0 3px 0 #7d1010}
+#live{text-align:center;margin-bottom:14px;padding:10px 8px;border-radius:14px;border:3px solid var(--gold);background:linear-gradient(#1b3a9a,#0b1a45)}
+#live .lbl{font-size:13px;letter-spacing:.35em;color:var(--gold2)}
+#live .nm{font-size:clamp(30px,3.6vw,52px);font-weight:900;color:var(--gold);min-height:1.3em;line-height:1.3;text-shadow:0 2px 10px rgba(0,0,0,.6)}
 #winners ol{list-style:none;margin:0;padding:0;max-height:70vh;overflow:auto}
 #winners li{display:flex;align-items:center;gap:10px;padding:9px 10px;margin-bottom:8px;border-radius:10px;
  background:linear-gradient(90deg,rgba(214,45,45,.85),rgba(31,122,69,.85));font-size:22px;font-weight:800}
@@ -62,10 +66,12 @@ canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 24px rgba(
 <main id="layout">
   <section class="panel" id="settings">
     <h2>名單設定</h2>
-    <label for="date">抽獎日期（讀取當天出席紀錄）</label>
+    <label for="date">抽獎日期（預設為最靠近的週日）</label>
     <input type="date" id="date">
     <label for="friends">手動補登（選填，每行一位）：表單還沒登錄到的人</label>
     <textarea id="friends" placeholder="例如：王小明&#10;李小華"></textarea>
+    <label for="fsize">轉盤字體大小：<span id="fv"></span>%</label>
+    <input type="range" id="fsize" min="40" max="120" step="5" style="width:100%">
     <div class="row">
       <button id="reload" class="sub">立即重新抓取名單</button>
     </div>
@@ -93,6 +99,7 @@ canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 24px rgba(
   </section>
 
   <section class="panel" id="winners">
+    <div id="live"><div class="lbl">指 針 指 向</div><div class="nm" id="liveName">—</div></div>
     <h2>🎁 中獎名單</h2>
     <div class="stat" style="margin:0 0 10px">已抽出 <b id="cWin">0</b> 位</div>
     <ol id="winList"></ol>
@@ -120,11 +127,12 @@ const COL = {oldDate:0, oldId:1, oldName:2, newDate:15, newName:16};
 /* ================================================================== */
 
 const $ = id => document.getElementById(id);
-const COLORS = ["#F5EFE2"];
-const TEXTC  = ["#2C241B"];
+const COLORS = ["#d62d2d","#1f7a45","#f6c744","#2b4fb8"];
+const TEXTC  = ["#fff","#fff","#3a2600","#fff"];
 
 let oldNames = [], newNames = [];   // 舊朋友(掃描簽到) / 新朋友(新朋友紀錄)
 let state = {winners:[], excluded:[], friends:""};
+let fontScale = 70;          // 轉盤字體比例(%)，可用左側滑桿調整
 let angle = 0, spinning = false, pendingRebuild = false, current = null;
 
 /* ---------- 錯誤顯示 ---------- */
@@ -132,7 +140,7 @@ function showError(msg){ const e=$("err"); e.style.display="block"; e.textConten
 function clearError(){ $("err").style.display="none"; }
 
 /* ---------- 日期 / 本機儲存 ---------- */
-function todayStr(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function nearestSunday(){ const d=new Date(), w=d.getDay(); d.setDate(d.getDate()+(w<=3?-w:7-w)); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 const key = () => "beekids-draw:"+$("date").value;
 function loadState(){
   try{ const s=JSON.parse(localStorage.getItem(key())); state=s?Object.assign({winners:[],excluded:[],friends:""},s):{winners:[],excluded:[],friends:""}; }
@@ -232,6 +240,7 @@ function renderWinners(){
 }
 
 /* ---------- 轉盤繪製 ---------- */
+function setLive(t){ const e=$("liveName"); if(e.textContent!==t) e.textContent=t; }
 function draw(p){
   p=p||pool();
   const cv=$("wheel"), ctx=cv.getContext("2d"), S=cv.width, C=S/2, R=C-18;
@@ -243,9 +252,10 @@ function draw(p){
   if(!n){
     ctx.beginPath(); ctx.arc(C,C,R,0,Math.PI*2); ctx.fillStyle="#13286b"; ctx.fill();
     ctx.fillStyle="#ffe49a"; ctx.font="bold 54px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.fillText(allNames().length?"全部抽完了！":"尚無名單",C,C); return;
+    ctx.fillText(allNames().length?"全部抽完了！":"尚無名單",C,C); setLive("—"); return;
   }
-  const seg=Math.PI*2/n;
+  const seg=Math.PI*2/n, TWO_=Math.PI*2;
+  setLive(p[Math.floor((((-Math.PI/2-angle)%TWO_)+TWO_)%TWO_/seg)%n]);
   for(let i=0;i<n;i++){
     const a0=angle+i*seg, a1=a0+seg;
     ctx.beginPath(); ctx.moveTo(C,C); ctx.arc(C,C,R,a0,a1); ctx.closePath();
@@ -253,7 +263,7 @@ function draw(p){
     ctx.strokeStyle="rgba(255,255,255,.55)"; ctx.lineWidth=2; ctx.stroke();
     ctx.save(); ctx.translate(C,C); ctx.rotate(a0+seg/2);
     ctx.textAlign="right"; ctx.textBaseline="middle"; ctx.fillStyle=TEXTC[i%4];
-    const fs=Math.max(14,Math.min(44,seg*R*0.62));
+    const fs=Math.max(9,Math.min(44,seg*R*0.62)*fontScale/100);
     ctx.font="800 "+fs+"px 'Noto Sans TC','Microsoft JhengHei',sans-serif";
     ctx.fillText(p[i],R-22,0); ctx.restore();
   }
@@ -294,6 +304,10 @@ $("mAbsent").onclick=()=>{
 };
 
 /* ---------- 事件 ---------- */
+$("fsize").value=fontScale;
+try{ const v=parseInt(localStorage.getItem("beekids-draw:fontscale"),10); if(v>=40&&v<=120) fontScale=v; }catch(e){}
+$("fsize").value=fontScale; $("fv").textContent=fontScale;
+$("fsize").addEventListener("input",()=>{ fontScale=+$("fsize").value; $("fv").textContent=fontScale; try{localStorage.setItem("beekids-draw:fontscale",fontScale);}catch(e){} draw(); });
 $("spin").onclick=spin;
 $("reload").onclick=fetchAttendance;
 $("toggle").onclick=()=>$("layout").classList.toggle("nosettings");
@@ -301,7 +315,7 @@ $("friends").addEventListener("input",()=>{ state.friends=$("friends").value; sa
 $("date").addEventListener("change",()=>{ loadState(); oldNames=[]; newNames=[]; rebuild(); fetchAttendance(); });
 $("reset").onclick=()=>{ if(spinning) return; if(confirm("確定清空本日中獎名單與『不在場』標記？")){ state.winners=[]; state.excluded=[]; saveState(); rebuild(); } };
 
-$("date").value=todayStr();
+$("date").value=nearestSunday();
 loadState(); rebuild(); fetchAttendance();
 setInterval(()=>{ if(!spinning) fetchAttendance(); }, REFRESH_SECONDS*1000);
 </script>
