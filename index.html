@@ -16,7 +16,7 @@ header h1{margin:0;font-size:clamp(22px,3.2vw,38px);color:var(--gold);letter-spa
 header p{margin:4px 0 0;opacity:.85;letter-spacing:.2em;font-size:14px}
 #err{display:none;margin:8px auto;max-width:900px;background:#7a1010;border:2px solid #ff8a8a;border-radius:10px;padding:10px 14px;font-weight:700}
 main{display:grid;grid-template-columns:300px 1fr 320px;gap:16px;padding:12px 18px 24px;align-items:start}
-main.nosettings{grid-template-columns:1fr 340px}
+main.nosettings{grid-template-columns:minmax(0,860px) 340px;justify-content:center}
 main.nosettings .wheelbox{width:min(100%,86vh,860px)}
 main.nosettings #settings{display:none}
 .panel{background:rgba(11,26,69,.78);border:2px solid rgba(246,199,68,.55);border-radius:16px;padding:14px;backdrop-filter:blur(4px)}
@@ -66,9 +66,9 @@ canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 24px rgba(
 <main id="layout">
   <section class="panel" id="settings">
     <h2>名單設定</h2>
-    <label for="date">抽獎日期（預設為最靠近的週日）</label>
+    <label for="date">抽獎日期</label>
     <input type="date" id="date">
-    <label for="friends">手動補登（選填，每行一位）：表單還沒登錄到的人</label>
+    <label for="friends">手動補登（選填）：表單還沒登錄到的人</label>
     <textarea id="friends" placeholder="例如：王小明&#10;李小華"></textarea>
     <label for="fsize">轉盤字體大小：<span id="fv"></span>%</label>
     <input type="range" id="fsize" min="40" max="120" step="5" style="width:100%">
@@ -99,9 +99,8 @@ canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 24px rgba(
   </section>
 
   <section class="panel" id="winners">
-    <div id="live"><div class="lbl">指 針 指 向</div><div class="nm" id="liveName">—</div></div>
-    <h2>🎁 中獎名單</h2>
-    <div class="stat" style="margin:0 0 10px">已抽出 <b id="cWin">0</b> 位</div>
+    <div id="live"><div class="lbl">得獎的是</div><div class="nm" id="liveName">—</div></div>
+    <h2>🎁 中獎名單</h2> <div class="stat" style="margin:0 0 10px">已抽出 <b id="cWin">0</b> 位</div>
     <ol id="winList"></ol>
   </section>
 </main>
@@ -127,14 +126,18 @@ const COL = {oldDate:0, oldId:1, oldName:2, newDate:15, newName:16};
 /* ================================================================== */
 
 const $ = id => document.getElementById(id);
-const COLORS = ["#d62d2d","#1f7a45","#f6c744","#2b4fb8"];
-const TEXTC  = ["#fff","#fff","#3a2600","#fff"];
+const COLORS = ["#fff6e3","#f6e3bd","#fbecca"];   // 米白色交錯（第 3 色只用在奇數格的最後一格，避免首尾同色）
+const TEXT_COLOR = "#111";
+const logo = new Image();
+logo.onload = () => draw();
+logo.onerror = () => showError("找不到 logo.png，請確認它和 index.html 放在同一個資料夾");
+logo.src = "純LOGO_透明.png";
 
 let oldNames = [], newNames = [];   // 舊朋友(掃描簽到) / 新朋友(新朋友紀錄)
 let state = {winners:[], excluded:[], friends:""};
-let fontScale = 70;          // 轉盤字體比例(%)，可用左側滑桿調整
-let angle = 0, spinning = false, pendingRebuild = false, current = null;
-
+let fontScale = 65;          // 轉盤字體比例(%)，可用左側滑桿調整
+let angle = 0, spinning = false, pendingRebuild = false, current = null, modalTimer = null;
+ 
 /* ---------- 錯誤顯示 ---------- */
 function showError(msg){ const e=$("err"); e.style.display="block"; e.textContent="⚠ "+msg; }
 function clearError(){ $("err").style.display="none"; }
@@ -259,18 +262,18 @@ function draw(p){
   for(let i=0;i<n;i++){
     const a0=angle+i*seg, a1=a0+seg;
     ctx.beginPath(); ctx.moveTo(C,C); ctx.arc(C,C,R,a0,a1); ctx.closePath();
-    ctx.fillStyle=COLORS[i%4]; ctx.fill();
-    ctx.strokeStyle="rgba(255,255,255,.55)"; ctx.lineWidth=2; ctx.stroke();
+    ctx.fillStyle=COLORS[(n%2===1&&i===n-1&&n>1)?2:i%2]; ctx.fill();
+    ctx.strokeStyle="rgba(176,120,20,.6)"; ctx.lineWidth=2; ctx.stroke();
     ctx.save(); ctx.translate(C,C); ctx.rotate(a0+seg/2);
-    ctx.textAlign="right"; ctx.textBaseline="middle"; ctx.fillStyle=TEXTC[i%4];
+    ctx.textAlign="right"; ctx.textBaseline="middle"; ctx.fillStyle=TEXT_COLOR;
     const fs=Math.max(9,Math.min(44,seg*R*0.62)*fontScale/100);
     ctx.font="800 "+fs+"px 'Noto Sans TC','Microsoft JhengHei',sans-serif";
     ctx.fillText(p[i],R-22,0); ctx.restore();
   }
-  // 中心
-  ctx.beginPath(); ctx.arc(C,C,58,0,Math.PI*2); ctx.fillStyle="#0b1a45"; ctx.fill();
+  // 中心：Bee Kids logo
+  ctx.beginPath(); ctx.arc(C,C,86,0,Math.PI*2); ctx.fillStyle="#fffaf0"; ctx.fill();
   ctx.lineWidth=8; ctx.strokeStyle="#f6c744"; ctx.stroke();
-  ctx.fillStyle="#f6c744"; ctx.font="bold 44px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText("★",C,C+2);
+  if(logo.complete && logo.naturalWidth){ const h=136, w=h*logo.naturalWidth/logo.naturalHeight; ctx.drawImage(logo,C-w/2,C-h/2,w,h); }
 }
 
 /* ---------- 抽獎 ---------- */
@@ -290,14 +293,22 @@ function spin(){
     angle=start+delta*e; draw(p);
     if(k<1) requestAnimationFrame(step);
     else{
-      spinning=false; current=p[i];
-      state.winners.push(current); saveState();
-      $("mName").textContent=current; $("modal").style.display="grid";
-    }
+  spinning=false; current=p[i];
+  state.winners.push(current); saveState();
+  $("mName").textContent=current; $("modal").style.display="grid";
+  clearTimeout(modalTimer);
+  modalTimer=setTimeout(()=>{
+    $("modal").style.display="none"; current=null; rebuild();
+  }, 5000);
+}
   })(t0);
 }
-$("mOk").onclick=()=>{ $("modal").style.display="none"; current=null; rebuild(); };
+$("mOk").onclick=()=>{
+  clearTimeout(modalTimer);
+  $("modal").style.display="none"; current=null; rebuild();
+};
 $("mAbsent").onclick=()=>{
+  clearTimeout(modalTimer);
   state.winners=state.winners.filter(n=>n!==current);
   if(!state.excluded.includes(current)) state.excluded.push(current);
   saveState(); $("modal").style.display="none"; current=null; rebuild();
