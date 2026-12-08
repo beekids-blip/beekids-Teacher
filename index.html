@@ -112,7 +112,7 @@ canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 24px rgba(
 
 <script>
 /* ========= 設定區：資料來源只放這裡，沒填就會顯示錯誤，不使用備用值 ========= */
-const SCAN_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRyf7kjbX2aMHJZdjpVG2f_KUERFelyPvf3YQl27vfsF7gmQjK5elgthuaygbVqT3bEfkp9uEzizy7_/pubhtml?gid=980503139&single=true";   // ← 貼上「01.掃描輸入」分頁的「發布到網路」CSV 網址
+const SCAN_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRyf7kjbX2aMHJZdjpVG2f_KUERFelyPvf3YQl27vfsF7gmQjK5elgthuaygbVqT3bEfkp9uEzizy7_/pub?gid=980503139&single=true&output=csv";   // ← 貼上「01.掃描輸入」分頁的「發布到網路」CSV 網址
 const REFRESH_SECONDS    = 20;   // 自動重新抓取間隔（秒）
 const STAFF_ID_PATTERN   = /^A\d+$/; // 編號符合者視為敬拜團/同工，不進轉盤
 // 01.掃描輸入欄位：A–F=簽到記錄(舊朋友)；P–U=新朋友紀錄（P=來訪日期、Q=姓名）
