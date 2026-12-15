@@ -89,6 +89,25 @@
   ready.then(list => {
     if (!list.length) return;
     const by = new Map(list.map(x => [x.code, x]));
+
+    // 1. 補上一般連結 (<a data-link="...">) 與嵌入表單 (<iframe data-link="...">) 的替換邏輯
+    document.querySelectorAll('[data-link]').forEach(el => {
+      const code = (el.dataset.link || '').trim();
+      const item = by.get(code);
+      if (!item || !item.url) return;
+
+      if (el.tagName === 'IFRAME') {
+        el.src = embed(item.url);
+      } else {
+        el.setAttribute('href', item.url);
+        if (external(item.url)) {
+          el.setAttribute('target', '_blank');
+          el.setAttribute('rel', 'noopener');
+        }
+      }
+    });
+
+    // 2. 原本的清單與表格渲染
     document.querySelectorAll('[data-link-list]').forEach(el => {
       const g = el.dataset.linkList, items = list.filter(x => !g || x.group === g);
       el.innerHTML = items.length ? `<ul class="links">${items.map(x =>
