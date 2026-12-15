@@ -1,10 +1,9 @@
 /* 兒童相關：學生名單、人數統計、出席平均
- * 資料來源：兩份「發布為 CSV」的 Google 試算表（學生資料、出席紀錄）
+ * 資料來源：「學生出席表CSV」
  */
 document.addEventListener('DOMContentLoaded', () => {
   // ====== 設定區 ======
-  const STUDENT_CSV = '學生資料CSV';
-  const ATTEND_CSV  = '出席紀錄CSV';
+  const STUDENT_CSV = '學生出席表CSV';
 
   // 特殊主日：自動讀取年度行事曆，活動名稱符合下面關鍵字、且落在主日的，就算特殊主日
   const CALENDAR_PAGE = '../volunteers/calendar.html';
@@ -40,37 +39,36 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ---------- 學生名單 ----------
-  // 版面：第 1 列＝標題（每個年級一欄），第 2 列＝「人數統計」，第 3 列起＝各年級的名單（由上往下）
-  // 依標題文字找欄位，欄位順序改了也沒關係；右邊「缺資料」「未領卡」等欄位不會被讀進來
+  // 依「姓名」和「年級」欄讀取學生，其他出席欄位不影響名單。
   const GRADES = [...KINDER, ...ELEM, '低出席'];
-  function parseStudents(text) {
-    const rows = parseRows(text);
-    const head = (rows[0] || []).map(h => h.trim());
-    const body = rows.slice(1).filter(r => (r[0] || '').trim() !== '人數統計');
-    const out = [];
-    GRADES.forEach(g => {
-      const c = head.indexOf(g);
-      if (c < 0) return;
-      body.forEach(r => { const name = (r[c] || '').trim(); if (name) out.push({ name, grade: g }); });
-    });
-    return out;
+  function parseStudents(rows) {
+    const head = (rows[0] || []).map(h => h.replace(/^\uFEFF/, '').trim());
+    const nameCol = head.indexOf('姓名'), gradeCol = head.indexOf('年級');
+    if (nameCol < 0 || gradeCol < 0) throw new Error('試算表缺少「姓名」或「年級」欄');
+    return rows.slice(1).reduce((out, row) => {
+      const name = (row[nameCol] || '').trim(), grade = (row[gradeCol] || '').trim();
+      if (name && GRADES.includes(grade)) out.push({ name, grade });
+      return out;
+    }, []);
   }
 
-  async function loadStudents() {
+  async function loadData() {
     try {
-      const links = await window.BeeLinksReady;
+      const [links, cal] = await Promise.all([window.BeeLinksReady, loadCalendarSpecial()]);
       const csvUrl = await links.getCsv(STUDENT_CSV);
       const res = await fetch(csvUrl, { cache: 'no-store' });
       if (!res.ok) throw new Error('無法存取試算表');
-      allStudentsData = parseStudents(await res.text());
+      const rows = parseRows(await res.text());
+      allStudentsData = parseStudents(rows);
       calculateStats(allStudentsData);
+      calculateAttendance(rows, cal);
       if (gradeSelect && gradeSelect.value) gradeSelect.dispatchEvent(new Event('change'));
     } catch (err) {
       if (statusText) {
         statusText.style.display = 'block';
         statusText.textContent = '資料載入失敗，請確認試算表已開啟發佈權限。';
       }
-      console.error(err);
+      console.error('學生出席表載入失敗', err);
     }
   }
 
@@ -151,10 +149,14 @@ document.addEventListener('DOMContentLoaded', () => {
   //       另有姓名欄為「幼兒總出席」「小學總出席」的列。第 6 欄（索引 5）起是各主日。
   function calculateAttendance(rows, cal) {
     const FIRST = 5;
-    const head = rows[0] || [], days = rows[1] || [];
+    const head = (rows[0] || []).map(h => h.trim()), days = rows[1] || [];
     const rowOf = label => rows.find(r => (r[1] || '').trim() === label);
     const tRow = rows[2], kRow = rowOf('幼兒總出席'), eRow = rowOf('小學總出席');
+    const gradeCol = head.indexOf('年級');
     const num = (r, c) => { const v = parseFloat(((r && r[c]) || '').replace(/,/g, '')); return isNaN(v) ? 0 : v; };
+    const present = value => /^(?:1|true|yes|y|✓|✔|√|出席)$/i.test((value || '').trim());
+    const countGrade = (grades, col) => rows.slice(3).reduce((count, row) =>
+      count + (grades.includes((row[gradeCol] || '').trim()) && present(row[col]) ? 1 : 0), 0);
 
     const normal = [], special = [];
     let month = '';
@@ -162,7 +164,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if ((head[c] || '').trim()) month = head[c].replace(/\D/g, '');   // 月份只寫在每月第一欄
       const d = (days[c] || '').trim();
       if (!month || !d) continue;
-      const t = num(tRow, c), k = num(kRow, c), e = num(eRow, c);
+      const t = num(tRow, c);
+      const k = kRow ? num(kRow, c) : gradeCol >= 0 ? countGrade(KINDER, c) : 0;
+      const e = eRow ? num(eRow, c) : gradeCol >= 0 ? countGrade(ELEM, c) : 0;
       if (!(t > 0 || k + e > 0)) continue;                              // 還沒到的主日（0 或空白）不算
       const key = `${month}/${d}`;
       const cy = new Date().getFullYear();                              // 日期落在主日的那一年，才比對行事曆（避免對到別年同月日）
@@ -180,18 +184,5 @@ document.addEventListener('DOMContentLoaded', () => {
     setText('avgSpecialTotal', avg(special, x => x.t));
   }
 
-  async function loadAttendance() {
-    try {
-      const [links, cal] = await Promise.all([window.BeeLinksReady, loadCalendarSpecial()]);
-      const csvUrl = await links.getCsv(ATTEND_CSV);
-      const res = await fetch(csvUrl, { cache: 'no-store' });
-      if (!res.ok) throw new Error(res.status);
-      calculateAttendance(parseRows(await res.text()), cal);
-    } catch (err) {
-      console.error('出席紀錄載入失敗', err);
-    }
-  }
-
-  loadStudents();
-  loadAttendance();
+  loadData();
 });
