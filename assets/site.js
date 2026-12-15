@@ -28,8 +28,6 @@
     { t: '兒童', p: 'children/students.html' },
     { t: '活動', p: 'projects/finished.html' },
     { t: '網站管理', p: 'links.html' },
-    { t: '登入', p: '../admit/index.html' },
-
   ];
 
   const ROOT = new URL('../', document.currentScript.src);
